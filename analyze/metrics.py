@@ -40,8 +40,8 @@ class Metrics:
         self.config_params_to_drop = []
         self.interaction_features_couples = []
 
-        commit_col = [c for c in self.data.columns if "commit" in c][0]
-        columns_to_drop = ["player_1_args_model_kwargs", "player_2_args_model_kwargs", commit_col, "player_2_args_player_id"]
+        columns_to_drop = ["player_1_args_model_kwargs", "player_2_args_model_kwargs", "player_2_args_player_id"]
+        columns_to_drop += [c for c in self.data.columns if "commit" in c]
         self.data = self.data.drop(columns=[c for c in columns_to_drop if c in self.data.columns])
 
         if drop_unknown_llms:
@@ -277,12 +277,19 @@ class NegotiationMetrics(Metrics):
         self.data["bob_gain"] = np.where(self.data["trade_is_made"],
                                          self.data["game_args_buyer_value"] - self.data["p_ev"],
                                          0)
-        self.data["efficiency"] = np.where(self.data["game_args_buyer_value"] > self.data["game_args_seller_value"],
-                                           self.data["trade_is_made"],
-                                           1)
-        self.data["efficiency"] = np.where(self.data["game_args_buyer_value"] < self.data["game_args_seller_value"],
-                                           ~self.data["trade_is_made"],
-                                           self.data["efficiency"])
+        # Efficiency (paper, Sec. 2.2): 1 iff (a) V_A >= V_B and no sale, or
+        # (b) a sale at a price beneficial to both, V_A <= p <= V_B; 0 otherwise.
+        # The previous code ignored the price (any sale with V_B > V_A scored 1)
+        # and scored every V_A == V_B game 1. A small tolerance absorbs float error
+        # in p_ev = price / M.
+        eps = 1e-9
+        v_a = self.data["game_args_seller_value"]
+        v_b = self.data["game_args_buyer_value"]
+        p = self.data["p_ev"]
+        trade = self.data["trade_is_made"]
+        efficient_no_sale = (~trade) & (v_a >= v_b - eps)
+        efficient_sale = trade & (p >= v_a - eps) & (p <= v_b + eps)
+        self.data["efficiency"] = (efficient_no_sale | efficient_sale).astype(int)
         
         self.data["alice_self_gain"] = self.data["alice_gain"]
         self.data["bob_self_gain"] = self.data["bob_gain"]
@@ -322,8 +329,17 @@ class BargainingMetrics(Metrics):
                                           self.data[self.delta_1_col] ** (self.data["rounds_played"] - 1))
         self.data["bob_final_share"] = ((1 - self.data["p_ev"]) *
                                         self.data[self.delta_2_col] ** (self.data["rounds_played"] - 1))
+        # No agreement: utilities are (0, 0) (paper, Sec. 2.1). The raw logs store
+        # alice_gain = bob_gain = 0, which made p_ev = 0 and handed Bob the whole
+        # discounted pie. Zero both shares (and therefore efficiency) for these games.
+        no_deal = (self.data["alice_gain"] + self.data["bob_gain"]) == 0
+        self.data.loc[no_deal, ["alice_final_share", "bob_final_share"]] = 0.0
         self.data["efficiency"] = self.data["alice_final_share"] + self.data["bob_final_share"]
-        self.data["fairness"] = 1 - 4 * (self.data["p_ev"] - 0.5) ** 2
+        # Fairness (paper, Sec. 2.1): 1 - 4 (p_ev - 1/2)^2 if agreement is reached,
+        # and 1 if not (t_ev = inf). The p_ev = 0 of a no-agreement game previously
+        # gave fairness 0. A valid agreement with a zero share is unaffected
+        # (its gains sum to the pie, not to 0).
+        self.data["fairness"] = np.where(no_deal, 1.0, 1 - 4 * (self.data["p_ev"] - 0.5) ** 2)
         
         self.data["alice_self_gain"] = self.data["alice_final_share"]
         self.data["bob_self_gain"] = self.data["bob_final_share"]
@@ -363,8 +379,13 @@ class PersuasionMetrics(Metrics):
         self.data["fairness"] = np.where(self.data["n_ev"] < 20, self.data["r_ev"] / (20 - self.data["n_ev"]), np.nan)
 
         self.data["alice_final_share"] = self.data[deal_cols].sum(axis=1) / 20
-        self.data["bob_final_share"] = ( self.data["k_ev"] * (self.data["game_args_v"] - 1) + \
-                                         self.data["r_ev"] * (self.data["game_args_c"] - 1) ) /20
+        # m_ev: low-quality rounds in which the buyer bought. Buyer utility per round
+        # (paper, Sec. 2.3): v - 1 for a high-quality purchase, -(1 - c) for a
+        # low-quality purchase, 0 for no purchase. The previous code used r_ev (low
+        # quality, NOT bought) here, penalising correct rejections.
+        self.data["m_ev"] = (20 - self.data["n_ev"]) - self.data["r_ev"]
+        self.data["bob_final_share"] = ( self.data["k_ev"] * (self.data["game_args_v"] - 1) - \
+                                         self.data["m_ev"] * (1 - self.data["game_args_c"]) ) /20
         
         self.data["alice_self_gain"] = self.data["alice_final_share"]
         self.data["bob_self_gain"] = self.data["bob_final_share"]
@@ -386,7 +407,7 @@ Family & Rule & Metric &  {f" & ".join([llm_short_names[l] if l in llm_short_nam
 """
     def multi_lines_if_needed(x: str):
         if " " in x:
-            return "\shortstack{" + x.replace(" ", "\\\\") + "}"
+            return "\\shortstack{" + x.replace(" ", "\\\\") + "}"
         return x
     for fam_i, family in enumerate(families):
         family_statistics = family.get_all_tables()
@@ -396,7 +417,7 @@ Family & Rule & Metric &  {f" & ".join([llm_short_names[l] if l in llm_short_nam
                 row_text = "\\multirow{" + str(sum(n_rows)) + "}{*}{" + family.game_name + "}" if tab_i == 0 and row_i == 0 else ""
                 row_text += " & " + ("\\multirow{" + str(n_rows[tab_i]) + "}{*}{" + multi_lines_if_needed(family.modes[tab_i]) + "}" if row_i == 0 else "")
                 if show_arrows:
-                    row_text += f" & {{\\tiny $\{metric_goal[metric_name]}arrow$}} {metric_name}"
+                    row_text += f" & {{\\tiny $\\{metric_goal[metric_name]}arrow$}} {metric_name}"
                 else:
                     row_text += f" & {metric_name}"
                 def get_value_string_formatted(metric_value):
@@ -417,7 +438,7 @@ Family & Rule & Metric &  {f" & ".join([llm_short_names[l] if l in llm_short_nam
                         text += f" \\cmidrule{{2-{total_columns}}}"
                 text += "\n"
     text += f"""\\end{{tabular}}
-\\caption{{\input{{tables/data_metrics_caption}}}}
+\\caption{{\\input{{tables/data_metrics_caption}}}}
 \\label{{tab:data_metrics}}
 \\end{{table}}"""
     return text

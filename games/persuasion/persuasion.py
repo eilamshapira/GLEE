@@ -235,7 +235,7 @@ class PersuasionGame(Game):
         action_str = action_match.group()
 
         try:
-            action = json.loads(action_str)
+            action = json.loads(action_str, strict=False)
         except json.JSONDecodeError as e:
             return False, f"JSON parse error: {e.msg} at position {e.pos}"
 
@@ -267,7 +267,7 @@ class PersuasionGame(Game):
         action_str = action_match.group()
 
         try:
-            action = json.loads(action_str)
+            action = json.loads(action_str, strict=False)
         except json.JSONDecodeError as e:
             return False, f"JSON parse error: {e.msg} at position {e.pos}"
 

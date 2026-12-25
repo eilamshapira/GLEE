@@ -18,6 +18,12 @@ class LiteLLMPlayer(Player):
         self.conv = get_conv_template("default")
         self.user_name = "user"
         self.model_args = load_model_args(self.model_name)
+        # Per-model kwargs hook: a config may pass model_kwargs (e.g.
+        # {"reasoning_effort": "high"} or {"max_completion_tokens": 4096}) that
+        # are merged into every completion() call for this model.
+        extra = kwargs.get('model_kwargs') or {}
+        if extra:
+            self.model_args.update(extra)
 
     def add_message(self, message, role='user'):
         if role == 'system':
@@ -30,27 +36,55 @@ class LiteLLMPlayer(Player):
 
     def get_text_answer(self, format_checker, decision=False):
         count = 0
+        self.reasoning_content = None
         while count < 7:
+            started = time.time()
+            kwargs = self.model_args.copy()
+            if self.timeout:
+                kwargs['timeout'] = self.timeout
+            messages = self.conv.to_openai_api_messages()
             try:
-                kwargs = self.model_args.copy()
-                if self.timeout:
-                    kwargs['timeout'] = self.timeout
-
                 response = litellm.completion(
                     model=self.model_name,
-                    messages=self.conv.to_openai_api_messages(),
+                    messages=messages,
                     **kwargs
                 )
-                self.text_response = response['choices'][0]['message']['content'].strip()
-                if format_checker(self.text_response):
+                message = response['choices'][0]['message']
+                # Raw content is kept verbatim (logged for training); reasoning
+                # models may also return a separate reasoning trace.
+                self.text_response = (message.get('content') or "").strip()
+                try:
+                    self.reasoning_content = message.get('reasoning_content')
+                except Exception:
+                    self.reasoning_content = None
+                # Validate on the cleaned text so <think> blocks / code fences
+                # don't cause spurious failures that burn the retry budget.
+                # format_checker may return bool OR (is_valid, error) — a tuple
+                # is truthy even when is_valid is False, so unpack explicitly.
+                clean_text = self.extract_action_text(self.text_response)
+                res = format_checker(clean_text)
+                ok = bool(res[0]) if isinstance(res, tuple) else bool(res)
+                self.record_llm_call(
+                    model=self.model_name, attempt=count, started=started,
+                    status="ok" if ok else "format_fail",
+                    request_kwargs=kwargs, system_message=self.conv.system_message,
+                    n_messages=len(messages), response=response)
+                if ok:
                     print(self.text_response)
-                    self.conv.append_message(self.conv.roles[1], self.text_response)
+                    # Resend only the cleaned answer on the next turn (never feed
+                    # the model its own reasoning trace back).
+                    self.conv.append_message(self.conv.roles[1], clean_text)
                     break
             except Exception as e:
+                self.record_llm_call(
+                    model=self.model_name, attempt=count, started=started,
+                    status="error", request_kwargs=kwargs,
+                    system_message=self.conv.system_message,
+                    n_messages=len(messages), error=e)
                 if self.timeout and "timeout" in str(e).lower():
                     raise e
                 print(e)
-                time.sleep(4 ** (count + 1))
+                time.sleep(min(4 ** (count + 1), 60))
             count += 1
         return self.text_response
 
@@ -59,6 +93,9 @@ class LiteLLMPlayer(Player):
 
 
 def init_litellm():
+    # Drop provider-unsupported params (e.g. temperature for o-series reasoning
+    # models) instead of raising — so a single call path works across models.
+    litellm.drop_params = True
     command = "source litellm/init_litellm.sh && env"
     result = subprocess.run(command, shell=True, capture_output=True, text=True)
     for line in result.stdout.splitlines():

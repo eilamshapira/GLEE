@@ -67,6 +67,51 @@ class DataLogger:
             self._output_path = f"{OUTPUT_DIR}/{exp_name_path}/{self.args['game_type']}/{sub_folders}/{self.game_id}"
         return self._output_path
 
+    def _build_config(self, partial=False):
+        """Config to persist. Injects each player's ACTUAL model_name so human
+        games record the real opponent instead of only the 'otree_LLM' type
+        placeholder (gemini-1.5-flash was merely a runtime default)."""
+        config = dict(self.args)
+        config['date'] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        config['commit'] = get_commit_hash()
+        if partial:
+            config['partial'] = True
+        for pid, player in [(1, self.player_1), (2, self.player_2)]:
+            model = getattr(player, 'model_name', None)
+            if not model:
+                continue
+            config[f'player_{pid}_model'] = model
+            player_args = config.get(f'player_{pid}_args')
+            if isinstance(player_args, dict):
+                player_args = dict(player_args)
+                player_args['model_name'] = model
+                config[f'player_{pid}_args'] = player_args
+        return config
+
+    @staticmethod
+    def _player_log_df(player):
+        """Conversation log for one player. Adds a 'reasoning' column when the
+        model returned reasoning traces, so the full conversation (including
+        thinking) is saved for later training."""
+        df = pd.DataFrame(player.history, columns=['prompt', 'response'])
+        reasoning = getattr(player, 'reasoning_history', None)
+        if reasoning and len(reasoning) == len(df) and any(r is not None for r in reasoning):
+            df['reasoning'] = reasoning
+        return df
+
+    @staticmethod
+    def _write_raw_calls(player, path):
+        """Full-fidelity provider log: one JSON line per completion attempt
+        (incl. format-failures and errors) with the raw response object, usage /
+        reasoning-token counts, reasoning trace and litellm-computed cost. This
+        is everything the provider returned — kept for follow-up research."""
+        records = getattr(player, 'call_records', None)
+        if not records:
+            return
+        with open(path, 'w') as f:
+            for rec in records:
+                f.write(json.dumps(rec, default=str) + "\n")
+
     def add_action(self, **kwargs):
         player_name, data, round_number = kwargs['player_name'], kwargs['data'], kwargs['round_number']
         data["player"] = player_name
@@ -90,21 +135,17 @@ class DataLogger:
             for player_id, player in [(1, self.player_1), (2, self.player_2)]:
                 if player.history:
                     filename = os.path.join(partial_dir, f"log_player_{player_id}.csv")
-                    df = pd.DataFrame(player.history, columns=['prompt', 'response'])
-                    df.to_csv(filename, index=False)
+                    self._player_log_df(player).to_csv(filename, index=False)
+                self._write_raw_calls(player, os.path.join(partial_dir, f"raw_calls_player_{player_id}.jsonl"))
 
             # Save actions so far
             if self.actions:
                 actions_df = pd.DataFrame(self.actions)
                 actions_df.to_csv(os.path.join(partial_dir, "game.csv"), index=False)
 
-            # Save config
-            config = dict(self.args)
-            config['date'] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            config['commit'] = get_commit_hash()
-            config['partial'] = True  # Mark as partial save
+            # Save config (with real model names + partial marker)
             with open(os.path.join(partial_dir, "config.json"), 'w') as f:
-                json.dump(config, f)
+                json.dump(self._build_config(partial=True), f)
 
         except Exception as e:
             print(f"[WARNING] Failed to save partial logs: {e}")
@@ -123,16 +164,13 @@ class DataLogger:
                 print(f"[WARNING] Failed to remove partial logs: {e}")
 
         with open(f"{output_path}/config.json", 'w') as f:
-            # In addition to all arguments, we also save the date and time of the game
-            self.args['date'] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-            # In addition to all arguments, we also save the date and commit hash if exist
-            self.args['commit'] = get_commit_hash()
-            json.dump(self.args, f)
+            # Persist all arguments plus date/commit and the real per-player models.
+            json.dump(self._build_config(), f)
 
-        player_1_log = pd.DataFrame(self.player_1.history, columns=['prompt', 'response'])
-        player_2_log = pd.DataFrame(self.player_2.history, columns=['prompt', 'response'])
-        player_1_log.to_csv(f"{output_path}/log_player_1.csv", index=False)
-        player_2_log.to_csv(f"{output_path}/log_player_2.csv", index=False)
+        self._player_log_df(self.player_1).to_csv(f"{output_path}/log_player_1.csv", index=False)
+        self._player_log_df(self.player_2).to_csv(f"{output_path}/log_player_2.csv", index=False)
+        self._write_raw_calls(self.player_1, f"{output_path}/raw_calls_player_1.jsonl")
+        self._write_raw_calls(self.player_2, f"{output_path}/raw_calls_player_2.jsonl")
         actions_df = pd.DataFrame(self.actions)
         actions_df.to_csv(f"{output_path}/game.csv", index=False)
 

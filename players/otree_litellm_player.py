@@ -30,21 +30,44 @@ class OtreeLiteLLMPlayer(Player):
 
     def get_text_answer(self, format_checker, decision=False):
         count = 0
+        self.reasoning_content = None
         while count < 7:
+            started = time.time()
+            kwargs = {}
+            if self.timeout:
+                kwargs['timeout'] = self.timeout
+            messages = self.conv.to_openai_api_messages()
             try:
-                kwargs = {}
-                if self.timeout:
-                    kwargs['timeout'] = self.timeout
                 response = litellm.completion(
                     model=self.model_name,
-                    messages=self.conv.to_openai_api_messages(),
+                    messages=messages,
                     **kwargs
                 )
-                self.text_response = response['choices'][0]['message']['content'].strip()
-                if format_checker(self.text_response):
-                    self.conv.append_message(self.conv.roles[1], self.text_response)
+                message = response['choices'][0]['message']
+                self.text_response = (message.get('content') or "").strip()
+                try:
+                    self.reasoning_content = message.get('reasoning_content')
+                except Exception:
+                    self.reasoning_content = None
+                # format_checker may return bool OR (is_valid, error) — a tuple
+                # is truthy even when is_valid is False, so unpack explicitly.
+                clean_text = self.extract_action_text(self.text_response)
+                res = format_checker(clean_text)
+                ok = bool(res[0]) if isinstance(res, tuple) else bool(res)
+                self.record_llm_call(
+                    model=self.model_name, attempt=count, started=started,
+                    status="ok" if ok else "format_fail",
+                    request_kwargs=kwargs, system_message=self.conv.system_message,
+                    n_messages=len(messages), response=response)
+                if ok:
+                    self.conv.append_message(self.conv.roles[1], clean_text)
                     break
             except Exception as e:
+                self.record_llm_call(
+                    model=self.model_name, attempt=count, started=started,
+                    status="error", request_kwargs=kwargs,
+                    system_message=self.conv.system_message,
+                    n_messages=len(messages), error=e)
                 if self.timeout and "timeout" in str(e).lower():
                     raise e
                 print("Error generating content", e)

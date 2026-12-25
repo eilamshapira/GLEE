@@ -47,8 +47,15 @@ def create_players(config):
 
 def create_game(config, player_1, player_2):
     data_logger = DataLogger(player_1, player_2, **config)
-    game_factory(config.get('game_type'), player_1, player_2, data_logger,
-                 config.get('game_args', {}))
+    try:
+        game_factory(config.get('game_type'), player_1, player_2, data_logger,
+                     config.get('game_args', {}))
+    except BaseException:
+        # A crashed game (e.g. format failure after all retries) must still
+        # persist everything received from the providers — including the failed
+        # attempts' raw responses — for cost accounting and follow-up research.
+        data_logger._save_partial_logs()
+        raise
 
 
 def main(config_path: str = "", n_games: int = 1):

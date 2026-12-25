@@ -45,6 +45,30 @@ streamlit run interface.py
 
 You will be prompted to choose between data‑collection mode and analysis mode.
 
+## Data and reproducing the paper
+
+The games behind the paper are on Hugging Face: [EilamSha/GLEE](https://huggingface.co/datasets/EilamSha/GLEE)
+(LLM vs. LLM and human vs. LLM games from two collection phases, plus a prompt-framing ablation). To rebuild the
+tables that the analysis scripts read:
+
+```
+pip install -r analyze/requirements.txt
+python prepare_data.py          # add --raw for the scripts that read full game folders
+```
+
+[analyze/README.md](analyze/README.md) lists the script behind every result in the paper.
+
+## Python SDK
+
+[sdk/](sdk/) holds `glee-sdk`, a lightweight package for running GLEE games locally with any agent, loading the
+dataset, and computing the paper's metrics:
+
+```
+pip install glee-sdk
+```
+
+See [sdk/README.md](sdk/README.md).
+
 ## Running the code
 
 ### Run a game of LLM vs. LLM using command line
@@ -82,3 +106,10 @@ the terminal player, the oTree player, the LLM player for the oTree system and t
 - **settings.py**: The file includes the otree settings for the human data collection system.
 - **utils/**: The directory includes some utility functions for the whole project.
 - **templates/**: The directory includes the templates for the human data collection system.
+- **sdk/**: The `glee-sdk` package.
+- **analyze/**: The analysis scripts; see `analyze/README.md`.
+- **prepare_data.py**: Downloads the released dataset and prepares the inputs of the analysis scripts.
+
+## License
+
+The code is released under the [MIT License](LICENSE). The dataset is released under CC BY 4.0.

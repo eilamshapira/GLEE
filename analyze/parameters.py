@@ -52,10 +52,10 @@ pretty_x_features = {
         "game_args_seller_message_type": "Message Type"
     },
     "Bargaining": {
-        "player_1_args_delta": "$\delta_A$",
-        "player_2_args_delta": "$\delta_B$",
-        "game_args_delta_1": "$\delta_A$",
-        "game_args_delta_2": "$\delta_B$",
+        "player_1_args_delta": "$\\delta_A$",
+        "player_2_args_delta": "$\\delta_B$",
+        "game_args_delta_1": "$\\delta_A$",
+        "game_args_delta_2": "$\\delta_B$",
         "game_args_money_to_divide": "$M$",
         "game_args_max_rounds": "$T$",
         "game_args_complete_information": "Complete Information",
@@ -318,7 +318,7 @@ def create_single_plots_and_make_general_df():
                                     f"\ncompare to the case where {pretty_x_features[family][x_feature]} = {baseline_x}")
 
                                 plt.xlabel(pretty_x_features[family][x_feature])
-                                plt.ylabel(f"$\Delta$ in {metric}")
+                                plt.ylabel(f"$\\Delta$ in {metric}")
 
                                 plt.tight_layout()
                                 plt.legend(title="Model")
@@ -392,12 +392,12 @@ def make_grid_plots(all_data=None):
                 pretty_metric = metric.split("_")[1]
                 if pretty_metric == "Self Gain":
                     pretty_metric = f"Self-Gain of {player}"
-                ax.set_title(f"$\Delta$ in {pretty_metric} as factor of {player}'s model",
+                ax.set_title(f"$\\Delta$ in {pretty_metric} as factor of {player}'s model",
                              fontsize=18)  # Adjusted font size
 
                 x_label = f"New value of {pretty_x_features[family].get(x_feature, x_feature)}"
                 ax.set_xlabel(x_label, fontsize=18)
-                ax.set_ylabel(f"$\Delta$ in {pretty_metric}", fontsize=18)
+                ax.set_ylabel(f"$\\Delta$ in {pretty_metric}", fontsize=18)
 
                 ax.legend().set_visible(False)
 
@@ -477,10 +477,10 @@ def create_row_of_plots(config_list, all_data=None):
         pretty_metric = metric.split('_')[1]
         if pretty_metric == "Self Gain":
             pretty_metric = f"Self-Gain of {player}"
-        # ax.set_title(f"$\Delta$ in {pretty_metric} for {player}", fontsize=16)
+        # ax.set_title(f"$\\Delta$ in {pretty_metric} for {player}", fontsize=16)
         x_label = f"New value of {pretty_x_features[family].get(x_feature, x_feature)}"
         ax.set_xlabel(x_label, fontsize=14)
-        ax.set_ylabel(f"$\Delta$ in {pretty_metric}", fontsize=14)
+        ax.set_ylabel(f"$\\Delta$ in {pretty_metric}", fontsize=14)
 
         # Remove individual legends
         ax.legend_.remove()

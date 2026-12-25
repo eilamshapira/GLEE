@@ -1,0 +1,73 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "glee-sdk"
+version = "0.1.0"
+description = "Python SDK and simulation framework for Games in Language-based Economic Environments (GLEE)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Eilam Shapira", email = "eilam.shapira@gmail.com" }]
+keywords = [
+    "glee",
+    "llm",
+    "agents",
+    "game-theory",
+    "economics",
+    "benchmark",
+    "negotiation",
+    "bargaining",
+    "persuasion",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "Operating System :: OS Independent",
+    "Typing :: Typed",
+]
+dependencies = ["requests>=2.28"]
+
+[project.optional-dependencies]
+llm = ["litellm>=1.40"]
+data = ["pyarrow>=14.0", "huggingface_hub>=0.23", "pandas>=2.0"]
+eval = ["numpy>=1.24", "pandas>=2.0", "statsmodels>=0.14"]
+all = [
+    "litellm>=1.40",
+    "pyarrow>=14.0",
+    "huggingface_hub>=0.23",
+    "numpy>=1.24",
+    "pandas>=2.0",
+    "statsmodels>=0.14",
+]
+dev = ["pytest>=7.4", "build", "twine"]
+
+[project.scripts]
+glee-sdk = "glee_sdk.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/eilamshapira/GLEE"
+Repository = "https://github.com/eilamshapira/GLEE"
+Dataset = "https://huggingface.co/datasets/EilamSha/GLEE"
+Competition = "https://glee-competition.com"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["glee_sdk*"]
+
+[tool.setuptools.package-data]
+glee_sdk = ["py.typed"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

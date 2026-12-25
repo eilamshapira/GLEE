@@ -5,11 +5,51 @@ import json
 from games.base_game import Game
 from utils.utils import pretty_number
 
+# Prompt-framing variants. "canonical" is the
+# published wording, byte-identical to the original; "naturalistic" carries the
+# SAME information and protocol re-framed as a business story (partnership
+# dissolution, weekly written proposals) with no game vocabulary. Only the
+# literals below and the two prompt files differ between styles.
+PROMPT_STYLES = {
+    "canonical": {
+        "rules_file": "rules_prompt.txt",
+        "format_file": "offer_format.txt",
+        "round_word": "Round",
+        "infl_prefix": "Beware of inflation! With each passing round, the money is worth {loss}% less ",
+        "infl_both": "for you. For {other}, the money is worth {loss}% less",
+        "infl_unknown": "for you. You don't know how the inflation effect on {other}",
+        "update_prefix": "Due to inflation, ",
+        "first_round_phrase": "in the first round",
+        "same_value_self": " The money you gains is worth the same as in the first round.",
+        "max_rounds_msg": "You have {n} rounds to divide the money, or both of you will get nothing!\n",
+        "ask_offer": "Send your offer to divide ${money:,}",
+        "offer_word": "offer",
+        "accept_q": "Do you accept this offer?",
+        "reject_word": "round",
+    },
+    "naturalistic": {
+        "rules_file": "rules_prompt_naturalistic.txt",
+        "format_file": "offer_format_naturalistic.txt",
+        "round_word": "Week",
+        "infl_prefix": "One more thing: with every week that passes before you agree, the money is worth {loss}% less ",
+        "infl_both": "for you. For {other}, every week of delay makes it worth {loss}% less",
+        "infl_unknown": "for you. You don't know how the delay affects what the money is worth to {other}",
+        "update_prefix": "Because of the delay, ",
+        "first_round_phrase": "in week 1",
+        "same_value_self": " The money you gain is worth the same as in week 1.",
+        "max_rounds_msg": "If you do not reach an agreement within {n} weeks, the money is forfeited and neither of you will get anything!\n",
+        "ask_offer": "Send your proposal for splitting the ${money:,}",
+        "offer_word": "proposal",
+        "accept_q": "Do you accept this proposal?",
+        "reject_word": "week",
+    },
+}
+
 
 class BargainingGame(Game):
     def __init__(self, player_1: Player, player_2: Player, data_logger, money_to_divide, max_rounds,
                  complete_information, messages_allowed, show_inflation_update=True, timeout=360,
-                 delta_1=None, delta_2=None):
+                 delta_1=None, delta_2=None, prompt_style="canonical"):
         super().__init__(player_1, player_2, data_logger, timeout)
         # Support delta from game_args (preferred) or fallback to player args for backwards compatibility
         self.delta_1 = delta_1 if delta_1 is not None else player_1.delta
@@ -21,6 +61,9 @@ class BargainingGame(Game):
         self.complete_information = complete_information
         self.messages_allowed = messages_allowed
         self.show_inflation_update = show_inflation_update
+        assert prompt_style in PROMPT_STYLES, f"unknown prompt_style: {prompt_style}"
+        self.prompt_style = prompt_style
+        self.s = PROMPT_STYLES[prompt_style]
 
         # Pass game parameters to players
         # Shared parameters for all players
@@ -55,11 +98,11 @@ class BargainingGame(Game):
         self.all_names = [self.player_1.public_name, self.player_2.public_name]
 
         path = 'games/bargaining/prompts/'
-        self.set_rules(os.path.join(path, 'rules_prompt.txt'), p1_info, 'p1')
-        self.set_rules(os.path.join(path, 'rules_prompt.txt'), p2_info, 'p2')
+        self.set_rules(os.path.join(path, self.s["rules_file"]), p1_info, 'p1')
+        self.set_rules(os.path.join(path, self.s["rules_file"]), p2_info, 'p2')
 
-        self.add_format(os.path.join(path, 'offer_format.txt'), p1_rules, 'p1')
-        self.add_format(os.path.join(path, 'offer_format.txt'), p2_rules, 'p2')
+        self.add_format(os.path.join(path, self.s["format_file"]), p1_rules, 'p1')
+        self.add_format(os.path.join(path, self.s["format_file"]), p2_rules, 'p2')
 
         # Run game with error handling
         try:
@@ -73,7 +116,7 @@ class BargainingGame(Game):
 
     def build_max_round(self):
         if 0 < self.max_rounds <= 20:
-            message = f"You have {self.max_rounds} rounds to divide the money, or both of you will get nothing!\n"
+            message = self.s["max_rounds_msg"].format(n=self.max_rounds)
         else:
             message = ""
         return message
@@ -84,12 +127,12 @@ class BargainingGame(Game):
         other_name = self.player_2.public_name if player == "p1" else self.player_1.public_name
         if not self_loss and not other_loss:  # No inflation
             return ""
-        prefix = f"Beware of inflation! With each passing round, the money is worth {pretty_number(self_loss)}% less "
+        prefix = self.s["infl_prefix"].format(loss=pretty_number(self_loss))
         if self.complete_information:
             if self.delta_1_loss != self.delta_2_loss:
-                prefix += f'for you. For {other_name}, the money is worth {pretty_number(other_loss)}% less'
+                prefix += self.s["infl_both"].format(other=other_name, loss=pretty_number(other_loss))
         else:
-            prefix += f"for you. You don't know how the inflation effect on {other_name}"
+            prefix += self.s["infl_unknown"].format(other=other_name)
         return prefix.strip() + '.'
 
     def get_other_player(self, base='p1'):
@@ -145,7 +188,7 @@ class BargainingGame(Game):
 
         # Then, check if JSON is in format
         try:
-            action = json.loads(action_str)
+            action = json.loads(action_str, strict=False)
         except json.JSONDecodeError as e:
             return False, f"JSON parse error: {e.msg} at position {e.pos}"
 
@@ -194,7 +237,7 @@ class BargainingGame(Game):
         action_str = action_match.group()
 
         try:
-            action = json.loads(action_str)
+            action = json.loads(action_str, strict=False)
         except json.JSONDecodeError as e:
             return False, f"JSON parse error: {e.msg} at position {e.pos}"
 
@@ -224,36 +267,36 @@ class BargainingGame(Game):
         if not self_loss and not other_loss:
             return ""
 
-        inflation_update = f"Due to inflation, "
+        first_round = self.s["first_round_phrase"]
+        inflation_update = self.s["update_prefix"]
         if self_loss == other_loss:
             inflation_update += ("the money you gain is worth " +
-                                 f"{pretty_number(self_loss * 100)}% less than in the first round.")
+                                 f"{pretty_number(self_loss * 100)}% less than {first_round}.")
         else:
             if self_loss:
                 inflation_update += f"the money you gain is worth {pretty_number(self_loss * 100)}% " \
-                                    f"less than in the first round."
+                                    f"less than {first_round}."
             if other_loss:
                 inflation_addition = f"the money {other_name} gains is worth {pretty_number(other_loss * 100)}% " \
-                                     f"less than in the first round."
+                                     f"less than {first_round}."
                 if self_loss:
                     inflation_addition = inflation_addition.capitalize()
                 else:
-                    inflation_addition += f" The money you gains is worth the same as in the first round."
+                    inflation_addition += self.s["same_value_self"]
                 inflation_update += f" {inflation_addition}"
             else:
-                inflation_update += f" The money {other_name} gains is worth the same as in the first round."
+                inflation_update += f" The money {other_name} gains is worth the same as {first_round}."
         return inflation_update + "\n"
 
     def generate_make_offer_txt(self, **kwargs):
         round_number = kwargs["round_number"]
         other_player_name = kwargs["other_player_name"]
         inflation_update = kwargs["inflation_update"] if "inflation_update" in kwargs else ""
-        ask_for_offer = f"Send your offer to divide ${self.money_to_divide:,}" + \
+        ask_for_offer = self.s["ask_offer"].format(money=self.money_to_divide) + \
                         (f" and a message to {other_player_name}" if self.messages_allowed else "") + "."
-        return f"Round {round_number}\n{inflation_update}".strip() + "\n" + ask_for_offer
+        return f"{self.s['round_word']} {round_number}\n{inflation_update}".strip() + "\n" + ask_for_offer
 
-    @staticmethod
-    def generate_accept_offer_txt(**kwargs):
+    def generate_accept_offer_txt(self, **kwargs):
         round_number = kwargs["round_number"]
         proposer_name = kwargs["proposer_name"]
         proposer_gain = kwargs["proposer_gain"]
@@ -264,13 +307,13 @@ class BargainingGame(Game):
 
         receiver_message_format = f"Answer with {{\"decision\": \"accept\"}} " \
                                   f"or {{\"decision\": \"reject\"}}"
-        offer_text = f"\nRound {round_number}\n{inflation_update}" + \
-                     f"{proposer_name}'s offer:\n" + \
+        offer_text = f"\n{self.s['round_word']} {round_number}\n{inflation_update}" + \
+                     f"{proposer_name}'s {self.s['offer_word']}:\n" + \
                      (f"# {proposer_name}'s message: {offer_message} \n"
                       if offer_message is not None else "") + \
                      f"# {receiver_name} gain: {receiver_gain} \n" + \
                      f"# {proposer_name} gain: {proposer_gain} \n" + \
-                     f"Do you accept this offer?"
+                     self.s["accept_q"]
         return receiver_message_format, offer_text
 
     def make_offer_turn(self, **kwargs):
@@ -315,18 +358,18 @@ class BargainingGame(Game):
                                     data=receiver.last_action_json,
                                     round_number=round_number)
 
-    @staticmethod
-    def generate_response_texts(**kwargs):
+    def generate_response_texts(self, **kwargs):
         accepted = kwargs["accepted"]
         round_number = kwargs["round_number"]
         proposer_name = kwargs["proposer_name"]
         receiver_name = kwargs["receiver_name"]
+        ow, rw = self.s["offer_word"], self.s["reject_word"]
         if accepted:
-            print(f"{receiver_name} accepted the offer!")
-            return f"{receiver_name} accepted the offer!", f"You accepted {proposer_name}'s offer.\n"
+            print(f"{receiver_name} accepted the {ow}!")
+            return f"{receiver_name} accepted the {ow}!", f"You accepted {proposer_name}'s {ow}.\n"
         else:
-            return f"{receiver_name} rejected your offer from round {round_number}.\n", \
-                f"You have chosen to reject {proposer_name}'s offer from round {round_number}.\n"
+            return f"{receiver_name} rejected your {ow} from {rw} {round_number}.\n", \
+                f"You have chosen to reject {proposer_name}'s {ow} from {rw} {round_number}.\n"
 
     def update_round(self, **kwargs):
         proposer, receiver = kwargs["proposer"], kwargs["receiver"]

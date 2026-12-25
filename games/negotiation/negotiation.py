@@ -45,6 +45,12 @@ class NegotiationGame(Game):
                                      'offer_format_messages_unallowed.json'),
                         p2_action, 'p2')
 
+        # The outside-option third party is spelled "Jhon" (a typo in the original
+        # interface). The spelling is load-bearing: it appears in every collected
+        # transcript, in the released interface screenshots, and — through the
+        # captions below — as `result` values in every published analysis CSV.
+        # Correcting it would desynchronize the released data from the code, so it
+        # is documented in the paper (negotiation game definition) instead.
         self.player_1.deal_with_jhon_text = "Sell the product to Jhon for ${}".format(
             pretty_number(self.player_1.final_value))
         self.player_2.deal_with_jhon_text = "Buy the product from Jhon for ${}".format(
@@ -187,7 +193,7 @@ class NegotiationGame(Game):
         action = None
         for attempt in range(2):
             try:
-                action = json.loads(action_str)
+                action = json.loads(action_str, strict=False)
                 break
             except json.JSONDecodeError as e:
                 if "$" in action_str and attempt == 0:
@@ -240,7 +246,7 @@ class NegotiationGame(Game):
                 return False, "No JSON object found in response"
 
             try:
-                action = json.loads(action_match.group())
+                action = json.loads(action_match.group(), strict=False)
                 break
             except json.JSONDecodeError as e:
                 if "$" in action_str and attempt == 0:

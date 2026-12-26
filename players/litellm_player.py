@@ -96,7 +96,7 @@ def init_litellm():
     # Drop provider-unsupported params (e.g. temperature for o-series reasoning
     # models) instead of raising — so a single call path works across models.
     litellm.drop_params = True
-    command = "source litellm/init_litellm.sh && env"
+    command = ". litellm/init_litellm.sh && env"
     result = subprocess.run(command, shell=True, capture_output=True, text=True)
     for line in result.stdout.splitlines():
         key_value = line.split("=", 1)

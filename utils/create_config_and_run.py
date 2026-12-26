@@ -104,7 +104,7 @@ if args.player_1_args_model_name:
             player_1_args["model_conv_template"] = conv_templates[args.player_1_args_model_name]
     else:
         if args.player_1_args_model_name in VERTEXAI_MODELS:
-            config["player_1_type"] = "vertexai"
+            config["player_1_type"] = "litellm"
         else:
             config["player_1_type"] = args.player_1_args_model_name
 
@@ -130,7 +130,7 @@ if args.player_2_args_model_name:
             player_2_args["model_conv_template"] = conv_templates[args.player_2_args_model_name]
     else:
         if args.player_2_args_model_name in VERTEXAI_MODELS:
-            config["player_2_type"] = "vertexai"
+            config["player_2_type"] = "litellm"
         else:
             config["player_2_type"] = args.player_2_args_model_name
 

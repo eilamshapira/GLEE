@@ -110,6 +110,19 @@ the terminal player, the oTree player, the LLM player for the oTree system and t
 - **analyze/**: The analysis scripts; see `analyze/README.md`.
 - **prepare_data.py**: Downloads the released dataset and prepares the inputs of the analysis scripts.
 
+## Citation
+
+If you use GLEE (the framework, the `glee-sdk` package or the dataset) in your work, please cite our [paper](https://arxiv.org/abs/2410.05254):
+
+```bibtex
+@article{shapira2024glee,
+  title   = {GLEE: A Unified Framework and Benchmark for Language-based Economic Environments},
+  author  = {Shapira, Eilam and Madmon, Omer and Reinman, Itamar and Amouyal, Samuel Joseph and Reichart, Roi and Tennenholtz, Moshe},
+  journal = {arXiv preprint arXiv:2410.05254},
+  year    = {2024}
+}
+```
+
 ## License
 
 The code is released under the [MIT License](LICENSE). The dataset is released under CC BY 4.0.

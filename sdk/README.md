@@ -226,6 +226,19 @@ glee-sdk convert-legacy ./Data/human_vs_llm ./bundles/human_bundle
 glee-sdk summarize ./runs/demo
 ```
 
+## Citation
+
+If you use GLEE (the framework, the `glee-sdk` package or the dataset) in your work, please cite our [paper](https://arxiv.org/abs/2410.05254):
+
+```bibtex
+@article{shapira2024glee,
+  title   = {GLEE: A Unified Framework and Benchmark for Language-based Economic Environments},
+  author  = {Shapira, Eilam and Madmon, Omer and Reinman, Itamar and Amouyal, Samuel Joseph and Reichart, Roi and Tennenholtz, Moshe},
+  journal = {arXiv preprint arXiv:2410.05254},
+  year    = {2024}
+}
+```
+
 ## License
 
 MIT
